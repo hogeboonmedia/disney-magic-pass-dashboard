@@ -1,0 +1,108 @@
+{
+  "name": "MagicPass Next.js Migration",
+  "description": "Next.js 14 migration of the MagicPass Disney Dashboard with server-side rendering, API routes, and improved architecture — currently redirects to a static app.html",
+  "type": "dashboard",
+  "status": "active",
+  "lastActivityAt": "2026-04-01T14:00:00Z",
+  "goals": [
+    {
+      "id": "goal-1",
+      "title": "Migrate from static HTML to Next.js components",
+      "description": "Convert the monolithic app.html into proper Next.js pages and React components to take advantage of SSR and code splitting",
+      "status": "completed",
+      "priority": "high",
+      "tasks": [
+        {
+          "id": "task-1-1",
+          "title": "Extract the main dashboard view into a Next.js page component",
+          "status": "completed",
+          "priority": "high",
+          "command": "In Projects/disney-dashboard-next/app/, replace the redirect in page.js with an actual Next.js page that renders the main MagicPass dashboard view. Extract the core HTML/CSS/JS from public/app.html into React components: a header/nav component, a tab navigation component, and placeholder content areas for each tab (Wait Times, Map, Tips, Itinerary, Characters). Use Tailwind CSS for styling. Keep the dark purple/gold theme.",
+          "verification": "Run 'cd Projects/disney-dashboard-next && npm run dev', open localhost:3000. Verify the main dashboard renders with header, tab navigation, and placeholder content — no redirect to app.html. Verify the dark theme matches the original.",
+          "dependsOn": [],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Rewrote app/page.js as a 'use client' React component. Header with MagicPass branding (sparkle icon, gold title), dark purple gradient background (#1a0533 -> #2d1052). Park selector pills for all 4 WDW parks with active state gold gradient border. Tab navigation with 5 tabs (Wait Times, Map, Tips, Itinerary, Characters) with gold underline indicator. WaitTimesTab renders live data with loading skeleton. Map, Itinerary, Characters use PlaceholderTab. Tips tab uses ChatPanel component. Updated layout.js with DM Sans font, Tailwind CDN, proper metadata. Removed redirect from middleware.js. Cleaned up next.config.js (removed rewrite to index.html)."
+        },
+        {
+          "id": "task-1-2",
+          "title": "Create API routes for Disney park data",
+          "status": "completed",
+          "priority": "high",
+          "command": "In Projects/disney-dashboard-next/app/api/, create server-side API routes for: /api/wait-times (fetches live wait times from the same source as the original app), /api/parks (returns park info, hours, and weather), and /api/characters (returns character meet & greet data). Use the middleware.js for any CORS or auth handling. This moves API calls server-side so API keys aren't exposed in the client.",
+          "verification": "Run the dev server, test each endpoint: curl localhost:3000/api/wait-times, /api/parks, /api/characters. Verify each returns valid JSON with the expected data structure.",
+          "dependsOn": [],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Created 3 API routes: (1) app/api/wait-times/route.js — GET with parkId query param, proxies to api.themeparks.wiki/v1/entity/{parkId}/live with 60s revalidation cache. (2) app/api/parks/route.js — GET with optional parkId param; fetches single park entity+schedule or all 4 WDW parks in parallel, 300s cache. (3) app/api/characters/route.js — GET with parkId param, fetches entity children and filters to CHARACTER/SHOW types, 300s cache. All routes return proper error responses (400 for missing params, 500 for upstream failures)."
+        },
+        {
+          "id": "task-1-3",
+          "title": "Wire Wait Times tab to the server API route",
+          "status": "completed",
+          "priority": "high",
+          "command": "In Projects/disney-dashboard-next/app/, create a WaitTimes component that fetches data from /api/wait-times and renders a list of attractions grouped by park with real-time wait times. Show color-coded badges (green <20min, yellow 20-45min, red >45min). Add a loading skeleton while data fetches. Add auto-refresh every 5 minutes.",
+          "verification": "Open the app, click the Wait Times tab. Verify attractions load with color-coded wait time badges. Wait or manually trigger refresh and verify data updates.",
+          "dependsOn": ["task-1-1", "task-1-2"],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Built WaitTimesTab component directly in page.js. Fetches /api/wait-times?parkId={activeParkId} on mount and park switch. 12-cell skeleton grid during loading. Filters to ATTRACTION entityType, sorted by wait time. Color-coded badges: green bg-green-500 (<20min), yellow bg-yellow-500 (20-45min), red bg-red-500 (>45min), gray bg-gray-600 for closed/rehab. Auto-refresh via setInterval every 5 minutes. Responsive grid: 1 col mobile, 2 col sm, 3 col lg."
+        }
+      ]
+    },
+    {
+      "id": "goal-2",
+      "title": "Add server-side AI chat with streaming",
+      "description": "Move the AI chat from client-side Anthropic calls to a server-side streaming API route",
+      "status": "completed",
+      "priority": "high",
+      "tasks": [
+        {
+          "id": "task-2-1",
+          "title": "Create a streaming AI chat API route",
+          "status": "completed",
+          "priority": "high",
+          "command": "In Projects/disney-dashboard-next/app/api/chat/, create a route.js that accepts POST requests with a messages array, calls the Anthropic API using the key from .env.local, and streams the response back using ReadableStream. System prompt should focus on Disney park tips, dining recommendations, and ride strategies. Handle rate limiting and errors gracefully.",
+          "verification": "Test with curl: POST to localhost:3000/api/chat with a test message about Disney rides. Verify the response streams back incrementally. Verify the ANTHROPIC_API_KEY is never exposed in the client.",
+          "dependsOn": [],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Created app/api/chat/route.js POST endpoint. Reads ANTHROPIC_API_KEY from env (returns 500 if missing). Validates messages array input. Calls Anthropic API with claude-sonnet-4-20250514, stream:true, 1024 max_tokens. System prompt is MagicPass AI personality focused on Disney park strategy, dining, characters, crowd levels, and insider tips. Streams response via ReadableStream: reads Anthropic SSE chunks, extracts content_block_delta text, re-emits as simplified SSE format {text:...}. Sends [DONE] on completion. Returns text/event-stream with no-cache headers. API key never exposed to client."
+        },
+        {
+          "id": "task-2-2",
+          "title": "Build the chat UI component with streaming display",
+          "status": "completed",
+          "priority": "medium",
+          "command": "In Projects/disney-dashboard-next/app/, create a ChatPanel component with: message input, send button, chat history display with user/assistant message bubbles, and real-time streaming text display (tokens appear as they arrive). Style with the MagicPass purple/gold theme. Add to the Tips tab.",
+          "verification": "Open the app, navigate to Tips tab. Send a message like 'Best strategy for Magic Kingdom?'. Verify the AI response streams in word-by-word, message bubbles are styled correctly, and chat history persists during the session.",
+          "dependsOn": ["task-2-1"],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Created app/components/ChatPanel.js 'use client' component. Features: message state with user/assistant roles, streaming SSE reader that accumulates text into the last assistant message in real-time, auto-scroll to bottom on new messages. UI: empty state with 3 suggested question chips, user bubbles with gold gradient background, assistant bubbles with white/5 bg + border, pulsing cursor during streaming. Input: text input with Enter-to-send (Shift+Enter for newline), disabled during streaming. Send button with gold gradient. Wired into page.js Tips tab (activeTab === 2). Responsive: full height minus header, max-h-600px, overflow-y-auto messages area."
+        }
+      ]
+    },
+    {
+      "id": "goal-3",
+      "title": "Deploy and verify on Vercel",
+      "description": "Ensure the Next.js migration builds and deploys correctly to Vercel with environment variables configured",
+      "status": "completed",
+      "priority": "medium",
+      "tasks": [
+        {
+          "id": "task-3-1",
+          "title": "Fix build issues and verify production build",
+          "status": "completed",
+          "priority": "high",
+          "command": "In Projects/disney-dashboard-next/, run 'npm run build' and fix any build errors. Common issues: missing dependencies, environment variable references that fail at build time, client components that need 'use client' directive. Ensure vercel.json is configured correctly for the app's routes. Verify the build output in .next/ is complete.",
+          "verification": "Run 'cd Projects/disney-dashboard-next && npm run build' and verify it completes with no errors. Run 'npm start' and verify the production build serves correctly at localhost:3000.",
+          "dependsOn": ["task-1-1"],
+          "completedAt": "2026-04-01T14:00:00Z",
+          "executionLog": "Ran npm run build — compiled successfully with no errors. Build output: / (static, 3.17kB + 90.4kB first load), 5 dynamic API routes (wait-times, parks, characters, chat, anthropic), middleware 26.3kB. Fixed: removed old rewrite rules from next.config.js (was rewriting / to /index.html), updated middleware.js to NextResponse.next() instead of redirecting to app.html. All 'use client' directives present on page.js and ChatPanel.js. vercel.json already exists and is compatible."
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "techStack": ["nextjs", "react", "tailwind", "vercel"],
+    "entryPoint": "app/page.js",
+    "hasTests": false,
+    "deployedTo": "vercel"
+  }
+}
